@@ -799,8 +799,9 @@ async def test_aps_data_request_locking(caplog, api, mock_command_rsp):
     assert len(mock_rsp.mock_calls) == 1
 
 
+@pytest.mark.parametrize("close_fails", [False, True])
 async def test_aps_data_request_waiting_for_free_slots_disconnect(
-    api, mock_command_rsp
+    api, mock_command_rsp, close_fails
 ):
     await api.connect()
 
@@ -824,7 +825,13 @@ async def test_aps_data_request_waiting_for_free_slots_disconnect(
     assert not send.done()
 
     # The connection goes away before the firmware reports free slots again
-    await api.disconnect()
+    if close_fails:
+        api._uart.disconnect = AsyncMock(side_effect=RuntimeError("close failed"))
+
+        with pytest.raises(RuntimeError):
+            await api.disconnect()
+    else:
+        await api.disconnect()
 
     # The waiting request fails instead of waiting forever
     with pytest.raises(zigpy_deconz.exception.CommandError):

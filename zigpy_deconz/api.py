@@ -493,13 +493,15 @@ class Deconz:
             self._data_poller_task.cancel()
             self._data_poller_task = None
 
-        if self._uart is not None:
-            await self._uart.disconnect()
+        try:
+            if self._uart is not None:
+                await self._uart.disconnect()
+        finally:
             self._uart = None
 
-        # Requests waiting for free slots would otherwise wait forever: wake them up
-        # so they fail on the closed connection
-        self._free_slots_available_event.set()
+            # Requests waiting for free slots would otherwise wait forever: wake them
+            # up so they fail on the closed connection
+            self._free_slots_available_event.set()
 
         self._app = None
 
