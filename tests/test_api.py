@@ -799,6 +799,39 @@ async def test_aps_data_request_locking(caplog, api, mock_command_rsp):
     assert len(mock_rsp.mock_calls) == 1
 
 
+async def test_aps_data_request_waiting_for_free_slots_disconnect(
+    api, mock_command_rsp
+):
+    await api.connect()
+
+    # No free slots
+    send_network_state(api, device_state=deconz_api.DeviceStateFlags.APSDE_DATA_CONFIRM)
+
+    await asyncio.sleep(0.1)
+
+    send = asyncio.create_task(
+        api.aps_data_request(
+            req_id=0x00,
+            dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+            profile=0x0104,
+            cluster=0x0007,
+            src_ep=1,
+            aps_payload=b"aps payload",
+        )
+    )
+
+    await asyncio.sleep(0.1)
+    assert not send.done()
+
+    # The connection goes away before the firmware reports free slots again
+    await api.disconnect()
+
+    # The waiting request fails instead of waiting forever
+    with pytest.raises(zigpy_deconz.exception.CommandError):
+        async with asyncio_timeout(1):
+            await send
+
+
 async def test_connection_lost(api):
     await api.connect()
 

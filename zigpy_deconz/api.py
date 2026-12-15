@@ -497,6 +497,10 @@ class Deconz:
             await self._uart.disconnect()
             self._uart = None
 
+        # Requests waiting for free slots would otherwise wait forever: wake them up
+        # so they fail on the closed connection
+        self._free_slots_available_event.set()
+
         self._app = None
 
     def _get_command_priority(self, command: Command) -> int:
