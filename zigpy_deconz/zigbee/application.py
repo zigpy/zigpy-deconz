@@ -65,7 +65,7 @@ ZLL_ENDPOINT_ID = 2
 class ControllerApplication(zigpy.application.ControllerApplication):
     SCHEMA = CONFIG_SCHEMA
 
-    _probe_config_variants = [
+    _probe_configs = [
         {zigpy.config.CONF_DEVICE_BAUDRATE: 38400},
         {zigpy.config.CONF_DEVICE_BAUDRATE: 115200},
     ]

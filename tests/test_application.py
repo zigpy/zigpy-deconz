@@ -200,6 +200,29 @@ async def test_connect_failure(app):
         api.disconnect.assert_called_once()
 
 
+@pytest.mark.parametrize("valid_baudrate", [38400, 115200])
+async def test_probe_baudrates(device_path, valid_baudrate):
+    """Test that probing also tries the baudrate used by the RaspBee."""
+
+    def new_api(app, device_config):
+        api = MagicMock()
+        api.connect = AsyncMock()
+        api.disconnect = AsyncMock()
+
+        if device_config[zigpy.config.CONF_DEVICE_BAUDRATE] != valid_baudrate:
+            api.connect.side_effect = asyncio.TimeoutError()
+
+        return api
+
+    with patch.object(application, "Deconz", new=new_api):
+        result = await application.ControllerApplication.probe(
+            {zigpy.config.CONF_DEVICE_PATH: device_path}
+        )
+
+    assert result
+    assert result[zigpy.config.CONF_DEVICE_BAUDRATE] == valid_baudrate
+
+
 async def test_disconnect(app):
     api_disconnect = app._api.disconnect = AsyncMock()
 
