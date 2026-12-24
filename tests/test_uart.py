@@ -75,6 +75,18 @@ def test_data_received_full_frame(gw):
     assert gw._api.data_received.call_args[0][0] == data[:-3]
 
 
+@pytest.mark.parametrize("level", [logging.DEBUG, logging.INFO])
+def test_data_received_debug_log(gw, caplog, level):
+    data = b"\x07\x01\x00\x08\x00\xaa\x00\x02\x44\xff\xc0"
+
+    with caplog.at_level(level):
+        gw.data_received(data)
+
+    logged = "Frame received: 0x0701000800aa0002" in caplog.text
+    assert logged == (level == logging.DEBUG)
+    assert gw._api.data_received.call_count == 1
+
+
 def test_data_received_incomplete_frame(gw):
     data = b"~\x00\x00"
     gw.data_received(data)
