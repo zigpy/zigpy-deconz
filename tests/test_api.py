@@ -746,6 +746,7 @@ async def test_aps_data_request_retries_failure(api, mock_command_rsp):
     assert len(mock_rsp.mock_calls) == 1
 
 
+@patch.object(deconz_api, "COMMAND_TIMEOUT", 0.1)
 async def test_aps_data_request_locking(caplog, api, mock_command_rsp):
     await api.connect()
 
