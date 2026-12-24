@@ -5,13 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.metadata
 import logging
-import sys
 from typing import Any
-
-if sys.version_info[:2] < (3, 11):
-    from async_timeout import timeout as asyncio_timeout  # pragma: no cover
-else:
-    from asyncio import timeout as asyncio_timeout  # pragma: no cover
 
 import zigpy.application
 import zigpy.config
@@ -81,7 +75,6 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         self._pending_requests = {}
 
         self._delayed_neighbor_scan_task = None
-        self._reconnect_task = None
 
         self._endpoints: list[zdo_t.SimpleDescriptor] = []
         self._pending_endpoints: list[zdo_t.SimpleDescriptor] | None = None
@@ -158,7 +151,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
             while True:
                 try:
                     device_state = await self._api.get_device_state()
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     # 0x264B0900 and earlier can reset during device state changes
                     # requiring a firmware reset, causing state polling to fail
                     LOGGER.debug("Failed to poll device state")
@@ -171,9 +164,9 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         await self._api.change_network_state(target_state)
 
         try:
-            async with asyncio_timeout(timeout):
+            async with asyncio.timeout(timeout):
                 await change_loop()
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             if target_state != NetworkState.CONNECTED:
                 raise
 
@@ -474,14 +467,14 @@ class ControllerApplication(zigpy.application.ControllerApplication):
                     )
                 )
                 break
-            except (asyncio.TimeoutError, zigpy.exceptions.DeliveryError):
+            except (TimeoutError, zigpy.exceptions.DeliveryError):
                 if i == CONBEE_III_ENERGY_SCAN_ATTEMPTS - 1:
                     raise
 
                 continue
 
         _, scanned_channels, _, _, energy_values = rsp
-        return dict(zip(scanned_channels, energy_values))
+        return dict(zip(scanned_channels, energy_values, strict=False))
 
     async def _move_network_to_channel(
         self, new_channel: int, new_nwk_update_id: int
@@ -654,7 +647,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
                         f"Failed to enqueue packet: {ex!r}", ex.status
                     ) from ex
 
-                async with asyncio_timeout(SEND_CONFIRM_TIMEOUT):
+                async with asyncio.timeout(SEND_CONFIRM_TIMEOUT):
                     status = await future
 
                 if status != TXStatus.SUCCESS:

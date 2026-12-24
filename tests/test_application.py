@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from unittest import mock
+from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
 import zigpy.application
@@ -16,8 +17,6 @@ from zigpy_deconz import types as t
 import zigpy_deconz.api as deconz_api
 import zigpy_deconz.exception
 import zigpy_deconz.zigbee.application as application
-
-from .async_mock import AsyncMock, MagicMock, patch, sentinel
 
 ZIGPY_NWK_CONFIG = {
     zigpy.config.CONF_NWK: {
@@ -78,38 +77,8 @@ def app(device_path, api):
 
 
 @pytest.fixture
-def ieee():
-    return EUI64.deserialize(b"\x00\x01\x02\x03\x04\x05\x06\x07")[0]
-
-
-@pytest.fixture
 def nwk():
     return t.uint16_t(0x0100)
-
-
-@pytest.fixture
-def addr_ieee(ieee):
-    addr = t.DeconzAddress()
-    addr.address_mode = t.AddressMode.IEEE
-    addr.address = ieee
-    return addr
-
-
-@pytest.fixture
-def addr_nwk(nwk):
-    addr = t.DeconzAddress()
-    addr.address_mode = t.AddressMode.NWK
-    addr.address = nwk
-    return addr
-
-
-@pytest.fixture
-def addr_nwk_and_ieee(nwk, ieee):
-    addr = t.DeconzAddress()
-    addr.address_mode = t.AddressMode.NWK_AND_IEEE
-    addr.address = nwk
-    addr.ieee = ieee
-    return addr
 
 
 @patch("zigpy_deconz.zigbee.application.CHANGE_NETWORK_POLL_TIME", 0.001)
@@ -390,19 +359,6 @@ async def test_restore_neighbours(app, caplog):
         zdo_t.Neighbor(ieee=device_5.ieee),
         zdo_t.Neighbor(ieee=device_6.ieee),
     ]
-
-    max_neighbors = 1
-
-    def mock_add_neighbour(nwk, ieee, mac_capability_flags):
-        nonlocal max_neighbors
-        max_neighbors -= 1
-
-        if max_neighbors < 0:
-            raise zigpy_deconz.exception.CommandError(
-                "Failure",
-                status=deconz_api.Status.FAILURE,
-                command=None,
-            )
 
     p = patch.object(app, "_api", spec_set=zigpy_deconz.api.Deconz(None, None))
 
@@ -733,7 +689,7 @@ async def test_energy_scan_conbee_3(app):
 
     app._device.zdo.Mgmt_NWK_Update_req = AsyncMock(
         side_effect=[
-            asyncio.TimeoutError(),
+            TimeoutError(),
             list(
                 {
                     "Status": zdo_t.Status.SUCCESS,
