@@ -67,13 +67,18 @@ class Gateway(zigpy.serial.SerialProtocol):
                 )
                 continue
 
-            LOGGER.debug("Frame received: 0x%s", binascii.hexlify(frame).decode())
+            if LOGGER.isEnabledFor(logging.DEBUG):
+                LOGGER.debug("Frame received: 0x%s", frame.hex())
+
             try:
                 self._api.data_received(frame)
             except Exception as exc:
                 LOGGER.error("Unexpected error handling the frame", exc_info=exc)
 
     def _unescape(self, data):
+        if self.ESC not in data:
+            return bytes(data)
+
         ret = []
         idx = 0
         while idx < len(data):
@@ -92,17 +97,10 @@ class Gateway(zigpy.serial.SerialProtocol):
         return bytes(ret)
 
     def _escape(self, data):
-        ret = []
-        for b in data:
-            if b == self.END[0]:
-                ret.append(self.ESC[0])
-                ret.append(self.ESC_END[0])
-            elif b == self.ESC[0]:
-                ret.append(self.ESC[0])
-                ret.append(self.ESC_ESC[0])
-            else:
-                ret.append(b)
-        return bytes(ret)
+        # `ESC` has to be replaced first, `END` is replaced with a sequence containing it
+        return data.replace(self.ESC, self.ESC + self.ESC_ESC).replace(
+            self.END, self.ESC + self.ESC_END
+        )
 
     def _checksum(self, data):
         ret = []
