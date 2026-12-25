@@ -1261,18 +1261,34 @@ def test_get_command_priority(api):
             },
             "1221001b0014002c0002c3e90304010600010500002c0000000200",
             "12210009000200222c",
-            {"request_id": 44},
+            {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
+                "request_id": 44,
+            },
         ),
         (
             deconz_api.CommandId.aps_data_confirm,
             {},
             "04240007000000",
-            "04240013000c00262c02c3e903010000000000",
+            # Only the status is changed, to tell it from the reserved bytes
+            "04240013000c00262c02c3e90301a700000000",
             {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_CONFIRM
+                        | deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
                 "request_id": 44,
                 "dst_addr": t.DeconzAddressEndpoint.deserialize(b"\x02\xc3\xe9\x03")[0],
                 "src_ep": 1,
-                "confirm_status": deconz_api.TXStatus.SUCCESS,
+                "confirm_status": deconz_api.TXStatus(0xA7),  # APS_NO_ACK
             },
         ),
         (
@@ -1285,6 +1301,13 @@ def test_get_command_priority(api):
                 "afff08008b02d6"
             ),
             {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_INDICATION
+                        | deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
                 "dst_addr": t.DeconzAddress.deserialize(b"\x02\x00\x00")[0],
                 "dst_ep": 1,
                 "src_addr": t.DeconzAddress.deserialize(b"\x02\x5b\x55")[0],
@@ -1301,7 +1324,7 @@ def test_get_command_priority(api):
 async def test_wire_format(
     api, gateway, command_id, kwargs, request_hex, response_hex, expected
 ):
-    """Commands match the bytes exchanged with real hardware."""
+    """Commands match the bytes seen on the wire."""
     await api.connect()
 
     request = bytes.fromhex(request_hex)
@@ -1318,7 +1341,25 @@ async def test_wire_format(
     assert {k: rsp[k] for k in expected} == expected
 
 
-async def test_wire_format_relays(api, gateway):
+@pytest.mark.parametrize(
+    ("kwargs", "request_hex"),
+    [
+        ({}, "1221001b0014002c0002c3e90304010600010500002c0000000200"),
+        # The relays flag is set and the relays are appended
+        (
+            {
+                "relays": [0x1234, 0x5678],
+                "tx_options": (
+                    t.DeconzTransmitOptions.USE_NWK_KEY_SECURITY
+                    | t.DeconzTransmitOptions.USE_APS_ACKS
+                ),
+                "radius": 30,
+            },
+            "122100200019002c0202c3e90304010600010500002c000000061e0234127856",
+        ),
+    ],
+)
+async def test_wire_format_aps_data_request(api, gateway, kwargs, request_hex):
     await api.connect()
 
     api._seq = 0x21
@@ -1335,12 +1376,7 @@ async def test_wire_format_relays(api, gateway):
         cluster=6,
         src_ep=1,
         aps_payload=b"\x00,\x00\x00\x00",
-        relays=[0x1234, 0x5678],
+        **kwargs,
     )
 
-    # The relays flag is set and the relays are appended
-    assert gateway.send.mock_calls[0] == call(
-        bytes.fromhex(
-            "122100200019002c0202c3e90304010600010500002c00000002000234127856"
-        )
-    )
+    assert gateway.send.mock_calls[0] == call(bytes.fromhex(request_hex))
