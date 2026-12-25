@@ -474,7 +474,7 @@ class Deconz:
         try:
             await self.version()
             device_state_rsp = await self.send_command(CommandId.device_state)
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             await self.disconnect()
             self._uart = None
             raise
