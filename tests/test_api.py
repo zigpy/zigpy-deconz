@@ -746,6 +746,7 @@ async def test_aps_data_request_retries_failure(api, mock_command_rsp):
     assert len(mock_rsp.mock_calls) == 1
 
 
+@patch.object(deconz_api, "COMMAND_TIMEOUT", 0.1)
 async def test_aps_data_request_locking(caplog, api, mock_command_rsp):
     await api.connect()
 
@@ -1240,3 +1241,142 @@ def test_get_command_priority(api):
             deconz_api.Command(command_id=deconz_api.CommandId.aps_data_request)
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("command_id", "kwargs", "request_hex", "response_hex", "expected"),
+    [
+        (
+            deconz_api.CommandId.aps_data_request,
+            {
+                "request_id": 44,
+                "flags": t.DeconzSendDataFlags.NONE,
+                "dst": t.DeconzAddressEndpoint.deserialize(b"\x02\xc3\xe9\x03")[0],
+                "profile_id": 260,
+                "cluster_id": 6,
+                "src_ep": 1,
+                "asdu": b"\x00,\x00\x00\x00",
+                "tx_options": t.DeconzTransmitOptions.USE_NWK_KEY_SECURITY,
+                "radius": 0,
+            },
+            "1221001b0014002c0002c3e90304010600010500002c0000000200",
+            "12210009000200222c",
+            {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
+                "request_id": 44,
+            },
+        ),
+        (
+            deconz_api.CommandId.aps_data_confirm,
+            {},
+            "04240007000000",
+            # Only the status is changed, to tell it from the reserved bytes
+            "04240013000c00262c02c3e90301a700000000",
+            {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_CONFIRM
+                        | deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
+                "request_id": 44,
+                "dst_addr": t.DeconzAddressEndpoint.deserialize(b"\x02\xc3\xe9\x03")[0],
+                "src_ep": 1,
+                "confirm_status": deconz_api.TXStatus(0xA7),  # APS_NO_ACK
+            },
+        ),
+        (
+            deconz_api.CommandId.aps_data_indication,
+            {"flags": t.DataIndicationFlags.Always_Use_NWK_Source_Addr},
+            "1764000800010001",
+            # Only the source endpoint is changed, to tell it from the destination's
+            (
+                "1764002b0024002a02000001025b5502040100ef0d0009c50200276d0200040000000000"
+                "afff08008b02d6"
+            ),
+            {
+                "device_state": deconz_api.DeviceState(
+                    network_state=deconz_api.NetworkState2.CONNECTED,
+                    device_state=(
+                        deconz_api.DeviceStateFlags.APSDE_DATA_INDICATION
+                        | deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+                    ),
+                ),
+                "dst_addr": t.DeconzAddress.deserialize(b"\x02\x00\x00")[0],
+                "dst_ep": 1,
+                "src_addr": t.DeconzAddress.deserialize(b"\x02\x5b\x55")[0],
+                "src_ep": 2,
+                "profile_id": 260,
+                "cluster_id": 0xEF00,
+                "asdu": bytes.fromhex("09c50200276d02000400000000"),
+                "lqi": 255,
+                "rssi": -42,
+            },
+        ),
+    ],
+)
+async def test_wire_format(
+    api, gateway, command_id, kwargs, request_hex, response_hex, expected
+):
+    """Commands match the bytes seen on the wire."""
+    await api.connect()
+
+    request = bytes.fromhex(request_hex)
+    api._seq = request[1]
+    gateway.send = MagicMock(
+        side_effect=lambda _: asyncio.get_running_loop().call_soon(
+            api.data_received, bytes.fromhex(response_hex)
+        )
+    )
+
+    rsp = await api._command(command_id, **kwargs)
+
+    assert gateway.send.mock_calls[0] == call(request)
+    assert {k: rsp[k] for k in expected} == expected
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "request_hex"),
+    [
+        ({}, "1221001b0014002c0002c3e90304010600010500002c0000000200"),
+        # The relays flag is set and the relays are appended
+        (
+            {
+                "relays": [0x1234, 0x5678],
+                "tx_options": (
+                    t.DeconzTransmitOptions.USE_NWK_KEY_SECURITY
+                    | t.DeconzTransmitOptions.USE_APS_ACKS
+                ),
+                "radius": 30,
+            },
+            "122100200019002c0202c3e90304010600010500002c000000061e0234127856",
+        ),
+    ],
+)
+async def test_wire_format_aps_data_request(api, gateway, kwargs, request_hex):
+    await api.connect()
+
+    api._seq = 0x21
+    gateway.send = MagicMock(
+        side_effect=lambda _: asyncio.get_running_loop().call_soon(
+            api.data_received, bytes.fromhex("12210009000200222c")
+        )
+    )
+
+    await api.aps_data_request(
+        req_id=44,
+        dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xc3\xe9\x03")[0],
+        profile=260,
+        cluster=6,
+        src_ep=1,
+        aps_payload=b"\x00,\x00\x00\x00",
+        **kwargs,
+    )
+
+    assert gateway.send.mock_calls[0] == call(bytes.fromhex(request_hex))

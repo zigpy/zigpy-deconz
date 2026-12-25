@@ -1,6 +1,7 @@
 """Test application module."""
 
 import asyncio
+import functools
 import logging
 from unittest import mock
 
@@ -141,6 +142,10 @@ async def test_start_network(app, proto_ver, target_state, returned_state):
         target_state == deconz_api.NetworkState.CONNECTED
         and returned_state != deconz_api.NetworkState.CONNECTED
     ):
+        app._change_network_state = functools.partial(
+            app._change_network_state, timeout=0.01
+        )
+
         with pytest.raises(zigpy.exceptions.FormationFailure):
             await app.start_network()
 
@@ -753,6 +758,7 @@ async def test_energy_scan_conbee_3(app):
     assert results == {c: c for c in Channels.ALL_CHANNELS}
 
 
+@patch.object(application, "CHANGE_NETWORK_STATE_DELAY", 0.001)
 async def test_channel_migration(app):
     app._api.write_parameter = AsyncMock()
     app._change_network_state = AsyncMock()

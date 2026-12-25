@@ -66,6 +66,7 @@ async def test_send_packet_nwk(app, tx_packet):  # noqa: F811
     assert req["dst_addr_ep"].address_mode == t.AddressMode.NWK
     assert req["dst_addr_ep"].address == tx_packet.dst.address
     assert req["dst_addr_ep"].endpoint == tx_packet.dst_ep
+    assert req["src_ep"] == 1  # Collapsed onto the first endpoint
     assert req["profile"] == tx_packet.profile_id
     assert req["cluster"] == tx_packet.cluster_id
     assert req["aps_payload"] == tx_packet.data.serialize()
