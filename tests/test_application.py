@@ -184,15 +184,18 @@ async def test_connect(app):
         assert app._api.connect.await_count == 1
 
 
-async def test_connect_failure(app):
+@pytest.mark.parametrize(
+    "error", [RuntimeError("Broken"), asyncio.CancelledError()], ids=repr
+)
+async def test_connect_failure(app, error):
     with patch.object(application, "Deconz") as api_mock:
         api = api_mock.return_value = MagicMock()
-        api.connect = AsyncMock(side_effect=RuntimeError("Broken"))
+        api.connect = AsyncMock(side_effect=error)
         api.disconnect = AsyncMock()
 
         app._api = None
 
-        with pytest.raises(RuntimeError):
+        with pytest.raises(type(error)):
             await app.connect()
 
         assert app._api is None
