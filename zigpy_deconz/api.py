@@ -119,6 +119,7 @@ class CommandId(t.enum8):
     mac_poll = 0x1C
     update_neighbor = 0x1D
     mac_beacon_indication = 0x1F
+    debug_log = 0x22
 
 
 class TXStatus(t.enum8):
@@ -602,6 +603,11 @@ class Deconz:
 
     def data_received(self, data: bytes) -> None:
         command, _ = Command.deserialize(data)
+
+        # The firmware sends these at any time, with a sequence number of its own
+        if command.command_id in (CommandId.mac_beacon_indication, CommandId.debug_log):
+            LOGGER.debug("Ignoring firmware message: %s", command)
+            return
 
         if command.command_id not in COMMAND_SCHEMAS:
             LOGGER.warning("Unknown command received: %s", command)
