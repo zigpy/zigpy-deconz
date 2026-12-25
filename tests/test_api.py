@@ -1279,15 +1279,16 @@ def test_get_command_priority(api):
             deconz_api.CommandId.aps_data_indication,
             {"flags": t.DataIndicationFlags.Always_Use_NWK_Source_Addr},
             "1764000800010001",
+            # Only the source endpoint is changed, to tell it from the destination's
             (
-                "1764002b0024002a02000001025b5501040100ef0d0009c50200276d0200040000000000"
+                "1764002b0024002a02000001025b5502040100ef0d0009c50200276d0200040000000000"
                 "afff08008b02d6"
             ),
             {
                 "dst_addr": t.DeconzAddress.deserialize(b"\x02\x00\x00")[0],
                 "dst_ep": 1,
                 "src_addr": t.DeconzAddress.deserialize(b"\x02\x5b\x55")[0],
-                "src_ep": 1,
+                "src_ep": 2,
                 "profile_id": 260,
                 "cluster_id": 0xEF00,
                 "asdu": bytes.fromhex("09c50200276d02000400000000"),
