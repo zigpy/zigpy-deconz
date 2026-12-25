@@ -4,15 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import collections
+from collections.abc import Callable
 import itertools
 import logging
-import sys
-from typing import Any, Callable
-
-if sys.version_info[:2] < (3, 11):
-    from async_timeout import timeout as asyncio_timeout  # pragma: no cover
-else:
-    from asyncio import timeout as asyncio_timeout  # pragma: no cover
+from typing import Any
 
 from zigpy.datastructures import Debouncer, PriorityLock
 from zigpy.device import GP_DUPLICATE_TIMEOUT
@@ -592,9 +587,9 @@ class Deconz:
                 LOGGER.debug("Sending %s%s (seq=%s)", cmd, kwargs, seq)
                 self._uart.send(command.replace(seq=seq).serialize())
 
-                async with asyncio_timeout(COMMAND_TIMEOUT):
+                async with asyncio.timeout(COMMAND_TIMEOUT):
                     return await fut
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 LOGGER.debug("No response to '%s' command with seq %d", cmd, seq)
                 raise
             finally:
@@ -648,7 +643,7 @@ class Deconz:
             running_length = itertools.accumulate(
                 len(v.serialize()) if v is not None else 0 for v in params.values()
             )
-            length_at_param = dict(zip(params.keys(), running_length))
+            length_at_param = dict(zip(params.keys(), running_length, strict=True))
 
             assert (
                 len(data) - length_at_param["payload_length"] - 2

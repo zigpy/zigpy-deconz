@@ -4,23 +4,16 @@ import asyncio
 import collections
 import inspect
 import logging
-import sys
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 import zigpy.config
 import zigpy.types as zigpy_t
 import zigpy.zgp
 
-if sys.version_info[:2] < (3, 11):
-    from async_timeout import timeout as asyncio_timeout
-else:
-    from asyncio import timeout as asyncio_timeout
-
 from zigpy_deconz import api as deconz_api, types as t, uart
 import zigpy_deconz.exception
 import zigpy_deconz.zigbee.application
-
-from .async_mock import AsyncMock, MagicMock, call, patch
 
 DEVICE_CONFIG = {zigpy.config.CONF_DEVICE_PATH: "/dev/null"}
 
@@ -194,7 +187,7 @@ async def test_connect_failure(api, mock_command_rsp):
         nonlocal transport
         transport = api._uart._transport
 
-        raise asyncio.TimeoutError()
+        raise TimeoutError()
 
     with patch.object(api, "version", side_effect=mock_version):
         # We connect but fail to probe
@@ -710,7 +703,7 @@ async def test_aps_data_request_relays(relays, api, mock_command_rsp):
             aps_payload=b"aps payload",
         )
 
-        assert "has non-trailing optional argument" in str(exc.value)
+    assert "has non-trailing optional argument" in str(exc.value)
 
 
 async def test_aps_data_request_retries_failure(api, mock_command_rsp):
@@ -1034,7 +1027,7 @@ async def test_add_neighbour(api, mock_command_rsp):
 
 async def test_add_neighbour_conbee3_success(api):
     api._command = AsyncMock(wraps=api._command)
-    api._uart = AsyncMock()
+    api._uart = MagicMock()
 
     # Simulate a good but invalid response from the Conbee III
     asyncio.get_running_loop().call_later(
@@ -1063,7 +1056,7 @@ async def test_add_neighbour_conbee3_success(api):
 
 async def test_add_neighbour_conbee3_failure(api):
     api._command = AsyncMock(wraps=api._command)
-    api._uart = AsyncMock()
+    api._uart = MagicMock()
 
     # Simulate a bad response from the Conbee III
     asyncio.get_running_loop().call_later(
@@ -1154,7 +1147,7 @@ async def test_firmware_responding_with_wrong_type_with_correct_seq(
 
     with caplog.at_level(logging.DEBUG), pytest.raises(asyncio.TimeoutError):
         # We wait beyond 500ms to make sure it triggers
-        async with asyncio_timeout(0.6):
+        async with asyncio.timeout(0.6):
             await api.send_command(deconz_api.CommandId.aps_data_confirm)
 
     assert (
@@ -1217,7 +1210,7 @@ async def test_firmware_responding_with_wrong_type_with_correct_seq_eventual_res
             ).serialize(),
         )
 
-        async with asyncio_timeout(0.2):
+        async with asyncio.timeout(0.2):
             rsp = await api.send_command(deconz_api.CommandId.aps_data_confirm)
 
     assert rsp["request_id"] == 16
