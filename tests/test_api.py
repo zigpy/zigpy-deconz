@@ -843,6 +843,50 @@ async def test_aps_data_request_waiting_for_free_slots_disconnect(
                 await send
 
 
+async def test_aps_data_request_no_free_slots_during_disconnect(api):
+    """Test that a state change received last does not keep requests waiting."""
+    await api.connect()
+
+    no_free_slots = deconz_api.DeviceState(
+        network_state=deconz_api.NetworkState2.CONNECTED,
+        device_state=deconz_api.DeviceStateFlags(0),
+    )
+    api._handle_device_state_changed(
+        status=deconz_api.Status.SUCCESS, device_state=no_free_slots
+    )
+
+    sends = [
+        asyncio.create_task(
+            api.aps_data_request(
+                req_id=req_id,
+                dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+                profile=0x0104,
+                cluster=0x0007,
+                src_ep=1,
+                aps_payload=b"aps payload",
+            )
+        )
+        for req_id in range(3)
+    ]
+    await asyncio.sleep(0.1)
+
+    async def disconnect():
+        # `data_received` handles state changes in the next step of the event loop
+        asyncio.get_running_loop().call_soon(
+            lambda: api._handle_device_state_changed(
+                status=deconz_api.Status.SUCCESS, device_state=no_free_slots
+            )
+        )
+
+    api._uart.disconnect = disconnect
+    await api.disconnect()
+
+    for send in sends:
+        with pytest.raises(zigpy_deconz.exception.CommandError):
+            async with asyncio_timeout(1):
+                await send
+
+
 async def test_aps_data_request_waiting_requests_sent_one_by_one(api, mock_command_rsp):
     """Test that a single freed slot does not release every waiting request."""
     await api.connect()

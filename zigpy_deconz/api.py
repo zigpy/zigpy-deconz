@@ -912,7 +912,10 @@ class Deconz:
         # at a time may check for free slots. Otherwise, all of them would be sent once a
         # single slot is freed and the firmware would reject the rest as `BUSY`.
         async with self._data_request_lock:
-            while not self._free_slots_available_event.is_set():
+            # The firmware can report that no slots are free while the port is closed
+            while (
+                self._uart is not None and not self._free_slots_available_event.is_set()
+            ):
                 LOGGER.debug("Waiting for free slots to become available")
                 await self._free_slots_available_event.wait()
 
