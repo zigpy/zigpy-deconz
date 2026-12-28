@@ -425,6 +425,7 @@ class Deconz:
         self._awaiting = collections.defaultdict(lambda: collections.defaultdict(list))
         self._mismatched_response_timers: dict[int, asyncio.TimerHandle] = {}
         self._command_lock = PriorityLock()
+        self._data_request_lock = asyncio.Lock()
         self._config = device_config
         self._device_state = DeviceState(
             network_state=NetworkState2.OFFLINE,
@@ -907,27 +908,31 @@ class Deconz:
             assert len(relays) <= 9
             flags |= t.DeconzSendDataFlags.RELAYS
 
-        if not self._free_slots_available_event.is_set():
-            LOGGER.debug("Waiting for free slots to become available")
-            await self._free_slots_available_event.wait()
+        # Each response reports whether another request can be sent, so only one request
+        # at a time may check for free slots. Otherwise, all of them would be sent once a
+        # single slot is freed and the firmware would reject the rest as `BUSY`.
+        async with self._data_request_lock:
+            while not self._free_slots_available_event.is_set():
+                LOGGER.debug("Waiting for free slots to become available")
+                await self._free_slots_available_event.wait()
 
-        rsp = await self.send_command(
-            CommandId.aps_data_request,
-            request_id=req_id,
-            flags=flags,
-            dst=dst_addr_ep,
-            profile_id=profile,
-            cluster_id=cluster,
-            src_ep=src_ep,
-            asdu=aps_payload,
-            tx_options=tx_options,
-            radius=radius,
-            relays=relays,
-        )
+            rsp = await self.send_command(
+                CommandId.aps_data_request,
+                request_id=req_id,
+                flags=flags,
+                dst=dst_addr_ep,
+                profile_id=profile,
+                cluster_id=cluster,
+                src_ep=src_ep,
+                asdu=aps_payload,
+                tx_options=tx_options,
+                radius=radius,
+                relays=relays,
+            )
 
-        self._handle_device_state_changed(
-            status=rsp["status"], device_state=rsp["device_state"]
-        )
+            self._handle_device_state_changed(
+                status=rsp["status"], device_state=rsp["device_state"]
+            )
 
     async def get_device_state(self) -> DeviceState:
         rsp = await self.send_command(CommandId.device_state)

@@ -810,19 +810,22 @@ async def test_aps_data_request_waiting_for_free_slots_disconnect(
 
     await asyncio.sleep(0.1)
 
-    send = asyncio.create_task(
-        api.aps_data_request(
-            req_id=0x00,
-            dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
-            profile=0x0104,
-            cluster=0x0007,
-            src_ep=1,
-            aps_payload=b"aps payload",
+    sends = [
+        asyncio.create_task(
+            api.aps_data_request(
+                req_id=req_id,
+                dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+                profile=0x0104,
+                cluster=0x0007,
+                src_ep=1,
+                aps_payload=b"aps payload",
+            )
         )
-    )
+        for req_id in range(3)
+    ]
 
     await asyncio.sleep(0.1)
-    assert not send.done()
+    assert not any(send.done() for send in sends)
 
     # The connection goes away before the firmware reports free slots again
     if close_fails:
@@ -833,10 +836,62 @@ async def test_aps_data_request_waiting_for_free_slots_disconnect(
     else:
         await api.disconnect()
 
-    # The waiting request fails instead of waiting forever
-    with pytest.raises(zigpy_deconz.exception.CommandError):
-        async with asyncio_timeout(1):
-            await send
+    # The waiting requests fail instead of waiting forever
+    for send in sends:
+        with pytest.raises(zigpy_deconz.exception.CommandError):
+            async with asyncio_timeout(1):
+                await send
+
+
+async def test_aps_data_request_waiting_requests_sent_one_by_one(api, mock_command_rsp):
+    """Test that a single freed slot does not release every waiting request."""
+    await api.connect()
+
+    # The firmware has no free slots left after every request
+    mock_rsp = mock_command_rsp(
+        command_id=deconz_api.CommandId.aps_data_request,
+        params={},
+        rsp={
+            "status": deconz_api.Status.SUCCESS,
+            "frame_length": t.uint16_t(9),
+            "payload_length": t.uint16_t(2),
+            "device_state": deconz_api.DeviceState(
+                network_state=deconz_api.NetworkState2.CONNECTED,
+                device_state=deconz_api.DeviceStateFlags(0),
+            ),
+            "request_id": t.uint8_t(0x00),
+        },
+    )
+
+    send_network_state(api, device_state=deconz_api.DeviceStateFlags(0))
+    await asyncio.sleep(0.1)
+
+    sends = [
+        asyncio.create_task(
+            api.aps_data_request(
+                req_id=req_id,
+                dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+                profile=0x0104,
+                cluster=0x0007,
+                src_ep=1,
+                aps_payload=b"aps payload",
+            )
+        )
+        for req_id in range(3)
+    ]
+
+    await asyncio.sleep(0.1)
+    assert len(mock_rsp.mock_calls) == 0
+
+    for num_sent in range(1, 3 + 1):
+        send_network_state(
+            api,
+            device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+        )
+        await asyncio.sleep(0.1)
+        assert len(mock_rsp.mock_calls) == num_sent
+
+    await asyncio.gather(*sends)
 
 
 async def test_connection_lost(api):
