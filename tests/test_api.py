@@ -835,7 +835,7 @@ async def test_aps_data_request_waiting_for_free_slots_disconnect(
 
     # The waiting request fails instead of waiting forever
     with pytest.raises(zigpy_deconz.exception.CommandError):
-        async with asyncio_timeout(1):
+        async with asyncio.timeout(1):
             await send
 
 
