@@ -1012,6 +1012,130 @@ async def test_aps_data_request_cancelled_before_response(api, mock_command_rsp)
     assert len(mock_rsp.mock_calls) == 2
 
 
+async def test_aps_data_request_busy_updates_free_slots(api, mock_command_rsp):
+    """Test that requests wait after one was rejected because no slots are free."""
+    await api.connect()
+
+    # The last slot was used up after the firmware reported it as free
+    rsp = {
+        "status": deconz_api.Status.BUSY,
+        "frame_length": t.uint16_t(9),
+        "payload_length": t.uint16_t(2),
+        "device_state": deconz_api.DeviceState(
+            network_state=deconz_api.NetworkState2.CONNECTED,
+            device_state=deconz_api.DeviceStateFlags(0),
+        ),
+        "request_id": t.uint8_t(0x00),
+    }
+    mock_rsp = mock_command_rsp(
+        command_id=deconz_api.CommandId.aps_data_request, params={}, rsp=rsp
+    )
+
+    send_network_state(
+        api,
+        device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+    )
+    await asyncio.sleep(0.1)
+
+    sends = [
+        asyncio.create_task(
+            api.aps_data_request(
+                req_id=req_id,
+                dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+                profile=0x0104,
+                cluster=0x0007,
+                src_ep=1,
+                aps_payload=b"aps payload",
+            )
+        )
+        for req_id in range(3)
+    ]
+
+    await asyncio.sleep(0.1)
+
+    # Only the first request is rejected, the others wait for a free slot
+    assert len(mock_rsp.mock_calls) == 1
+
+    with pytest.raises(zigpy_deconz.exception.CommandError) as exc:
+        await sends[0]
+
+    assert exc.value.status == deconz_api.Status.BUSY
+    assert not sends[1].done()
+    assert not sends[2].done()
+
+    rsp["status"] = deconz_api.Status.SUCCESS
+    rsp["device_state"] = deconz_api.DeviceState(
+        network_state=deconz_api.NetworkState2.CONNECTED,
+        device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+    )
+    send_network_state(
+        api,
+        device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+    )
+
+    await asyncio.gather(*sends[1:])
+    assert len(mock_rsp.mock_calls) == 3
+
+
+@pytest.mark.parametrize(
+    ("status", "device_state"),
+    [
+        # The response can end before the device state
+        (deconz_api.Status.BUSY, None),
+        (
+            deconz_api.Status.NO_NETWORK,
+            deconz_api.DeviceState(
+                network_state=deconz_api.NetworkState2.OFFLINE,
+                device_state=deconz_api.DeviceStateFlags(0),
+            ),
+        ),
+    ],
+)
+async def test_aps_data_request_errors_keep_free_slots(
+    api, mock_command_rsp, caplog, status, device_state
+):
+    """Test that requests do not wait after an error that isn't about free slots."""
+    await api.connect()
+
+    mock_rsp = mock_command_rsp(
+        command_id=deconz_api.CommandId.aps_data_request,
+        params={},
+        rsp={
+            "status": status,
+            "frame_length": t.uint16_t(7 if device_state is None else 9),
+            "payload_length": t.uint16_t(0 if device_state is None else 2),
+            "device_state": device_state,
+            "request_id": t.uint8_t(0x00),
+        },
+    )
+
+    send_network_state(
+        api,
+        device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+    )
+    await asyncio.sleep(0.1)
+
+    for num_sent in range(1, 2 + 1):
+        with pytest.raises(zigpy_deconz.exception.CommandError) as exc:
+            async with asyncio.timeout(1):
+                await api.aps_data_request(
+                    req_id=0x00,
+                    dst_addr_ep=t.DeconzAddressEndpoint.deserialize(
+                        b"\x02\xaa\x55\x01"
+                    )[0],
+                    profile=0x0104,
+                    cluster=0x0007,
+                    src_ep=1,
+                    aps_payload=b"aps payload",
+                )
+
+        assert exc.value.status == status
+        assert len(mock_rsp.mock_calls) == num_sent
+        await asyncio.sleep(0.1)
+
+    assert "AttributeError" not in caplog.text
+
+
 async def test_connection_lost(api):
     await api.connect()
 
