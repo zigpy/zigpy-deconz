@@ -182,7 +182,7 @@ async def test_probe_baudrates(device_path, valid_baudrate):
         api.disconnect = AsyncMock()
 
         if device_config[zigpy.config.CONF_DEVICE_BAUDRATE] != valid_baudrate:
-            api.connect.side_effect = asyncio.TimeoutError()
+            api.connect.side_effect = TimeoutError()
 
         return api
 
