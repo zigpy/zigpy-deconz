@@ -1161,6 +1161,31 @@ async def test_unknown_command(api, caplog):
     ) in caplog.text
 
 
+@pytest.mark.parametrize(
+    "frame",
+    [
+        # Beacon, serial protocol 1.22 section 7.4.5
+        "1F 01 00 0E 00 07 00 00 00 62 1A 0F 86 00",
+        # Log message
+        "22 01 00 0E 00 07 00 43 6F 6E 42 65 65 0A",
+    ],
+)
+async def test_firmware_messages(api, caplog, frame):
+    """Beacons and log messages are neither unknown commands nor responses."""
+    await api.connect()
+
+    waiting = asyncio.get_running_loop().create_future()
+    api._awaiting[1][deconz_api.CommandId.version].append(waiting)
+
+    with caplog.at_level(logging.DEBUG):
+        api.data_received(bytes.fromhex(frame))
+
+    assert "Ignoring firmware message" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert not api._mismatched_response_timers
+    assert not waiting.done()
+
+
 async def test_bad_command_parsing(api, caplog):
     await api.connect()
 
