@@ -205,6 +205,24 @@ async def test_connect_failure(api, mock_command_rsp):
     assert len(transport.close.mock_calls) == 1
 
 
+async def test_connect_cancelled(api):
+    # The radio never responds
+    with patch.object(api, "version", side_effect=asyncio.Event().wait):
+        task = asyncio.create_task(api.connect())
+
+        while api._uart is None:
+            await asyncio.sleep(0)
+
+        transport = api._uart._transport
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert api._uart is None
+    assert len(transport.close.mock_calls) == 1
+
+
 async def test_close(api):
     await api.connect()
 

@@ -102,7 +102,7 @@ class ControllerApplication(zigpy.application.ControllerApplication):
 
         try:
             await api.connect()
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             await api.disconnect()
             raise
 
