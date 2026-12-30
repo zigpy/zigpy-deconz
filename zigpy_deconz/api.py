@@ -844,6 +844,13 @@ class Deconz:
             # state changes
             self._handle_device_state_changed(status=status, device_state=device_state)
 
+    def _handle_aps_data_request(
+        self, status: t.Status, device_state: DeviceState, request_id: t.uint8_t
+    ) -> None:
+        # A cancelled request does not process its response, but the firmware can have
+        # accepted it and used up the last free slot
+        self._handle_device_state_changed(status=status, device_state=device_state)
+
     async def version(self):
         self._protocol_version = await self.read_parameter(
             NetworkParameter.protocol_version

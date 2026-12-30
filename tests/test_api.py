@@ -938,6 +938,69 @@ async def test_aps_data_request_waiting_requests_sent_one_by_one(api, mock_comma
     await asyncio.gather(*sends)
 
 
+async def test_aps_data_request_cancelled_before_response(api, mock_command_rsp):
+    """Test that the response to a cancelled request still updates the free slots."""
+    await api.connect()
+
+    # The first request takes the only free slot
+    mock_rsp = mock_command_rsp(
+        command_id=deconz_api.CommandId.aps_data_request,
+        params={},
+        rsp={
+            "status": deconz_api.Status.SUCCESS,
+            "frame_length": t.uint16_t(9),
+            "payload_length": t.uint16_t(2),
+            "device_state": deconz_api.DeviceState(
+                network_state=deconz_api.NetworkState2.CONNECTED,
+                device_state=deconz_api.DeviceStateFlags(0),
+            ),
+            "request_id": t.uint8_t(0x00),
+        },
+    )
+
+    def send_request(req_id):
+        return asyncio.create_task(
+            api.aps_data_request(
+                req_id=req_id,
+                dst_addr_ep=t.DeconzAddressEndpoint.deserialize(b"\x02\xaa\x55\x01")[0],
+                profile=0x0104,
+                cluster=0x0007,
+                src_ep=1,
+                aps_payload=b"aps payload",
+            )
+        )
+
+    # Cancel it after it was sent, before the response is received
+    data_received = api.data_received
+
+    def delayed_data_received(data):
+        asyncio.get_running_loop().call_later(0.05, data_received, data)
+
+    with patch.object(api, "data_received", side_effect=delayed_data_received):
+        cancelled = send_request(0)
+        await asyncio.sleep(0.01)
+        assert len(mock_rsp.mock_calls) == 1
+
+        cancelled.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+
+    await asyncio.sleep(0.1)
+
+    # The next request waits until the firmware reports a free slot
+    send = send_request(1)
+    await asyncio.sleep(0.1)
+    assert len(mock_rsp.mock_calls) == 1
+
+    send_network_state(
+        api,
+        device_state=deconz_api.DeviceStateFlags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+    )
+    await send
+    assert len(mock_rsp.mock_calls) == 2
+
+
 async def test_connection_lost(api):
     await api.connect()
 
