@@ -1,9 +1,9 @@
 # zigpy-deconz
 
-[![Build Status](https://travis-ci.org/zigpy/zigpy-deconz.svg?branch=master)](https://travis-ci.org/zigpy/zigpy-deconz)
-[![Coverage](https://coveralls.io/repos/github/zigpy/zigpy-deconz/badge.svg?branch=master)](https://coveralls.io/github/zigpy/zigpy-deconz?branch=master)
+[![Build](https://github.com/zigpy/zigpy-deconz/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/zigpy/zigpy-deconz/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/zigpy/zigpy-deconz/branch/dev/graph/badge.svg)](https://codecov.io/gh/zigpy/zigpy-deconz)
 
-[zigpy-deconz](https://github.com/zigpy/zigpy-deconz) is a Python 3 implementation for the [Zigpy](https://github.com/zigpy/) project to implement [deCONZ](https://www.dresden-elektronik.de/funktechnik/products/software/pc/deconz/) based [Zigbee](https://www.zigbee.org) radio devices.
+[zigpy-deconz](https://github.com/zigpy/zigpy-deconz) is a Python 3 implementation for the [Zigpy](https://github.com/zigpy/) project to implement [deCONZ](https://www.dresden-elektronik.de/funk/software.html) based [Zigbee](https://www.zigbee.org) radio devices.
 
 The goal of this project to add native support for the Dresden-Elektronik/Phoscon deCONZ based ZigBee modules in Home Assistant via [zigpy](https://github.com/zigpy/).
 
@@ -27,15 +27,14 @@ Note! Latest official documentation for the deCONZ serial protocol can currently
 For reference, here is a list of unrelated projects that also use the same deCONZ serial protocol for other implementations:
 
 - https://github.com/Equidamoid/pyconz/commits/master
-- https://github.com/mozilla-iot/deconz-api
+- https://github.com/WebThingsIO/deconz-api
 - https://github.com/adetante/deconz-sp
-- https://github.com/frederic34/plugin-nodeBee
 
 # How to contribute
 
 If you are looking to make a contribution to this project we suggest that you follow the steps in these guides:
 
-- https://github.com/firstcontributions/first-contributions/blob/master/README.md
-- https://github.com/firstcontributions/first-contributions/blob/master/github-desktop-tutorial.md
+- https://github.com/firstcontributions/first-contributions
+- https://github.com/firstcontributions/first-contributions/blob/main/docs/gui-tool-tutorials/github-desktop-tutorial.md
 
 Some developers might also be interested in receiving donations in the form of hardware such as Zigbee modules or devices, and even if such donations are most often donated with no strings attached it could in many cases help the developers motivation and indirect improve the development of this project.
