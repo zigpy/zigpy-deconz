@@ -728,6 +728,14 @@ class Deconz:
 
     @restart_forever
     async def _data_poller(self):
+        # This task is restarted when a poll fails. Unless the event is already set, read
+        # the state again: the firmware may not report a waiting frame a second time.
+        if not self._data_poller_event.is_set():
+            rsp = await self.send_command(CommandId.device_state)
+            self._handle_device_state_changed(
+                status=rsp["status"], device_state=rsp["device_state"]
+            )
+
         while True:
             await self._data_poller_event.wait()
             self._data_poller_event.clear()
