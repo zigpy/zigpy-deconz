@@ -1,7 +1,7 @@
 """Test `load_network_info` and `write_network_info` methods."""
 
 import importlib.metadata
-from unittest.mock import ANY, call
+from unittest.mock import ANY, AsyncMock, call, patch
 
 import pytest
 from zigpy.exceptions import CannotWriteNetworkSettings, NetworkNotFormed
@@ -15,7 +15,6 @@ import zigpy_deconz.exception
 import zigpy_deconz.types
 import zigpy_deconz.zigbee.application as application
 
-from tests.async_mock import AsyncMock, patch
 from tests.test_application import api, app, device_path  # noqa: F401
 
 
