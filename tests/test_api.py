@@ -1313,6 +1313,112 @@ async def test_data_poller(api, mock_command_rsp):
     assert task.done()
 
 
+@pytest.mark.parametrize("still_queued", [True, False])
+async def test_data_poller_failed_poll(api, mock_command_rsp, still_queued):
+    """Test that the device state is read again after a data poll fails."""
+    flags = deconz_api.DeviceStateFlags
+    polls = []
+
+    await api.connect()
+
+    device_state = flags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE
+    if still_queued:
+        device_state |= flags.APSDE_DATA_INDICATION
+
+    mock_command_rsp(
+        command_id=deconz_api.CommandId.device_state,
+        params={},
+        rsp={
+            "status": deconz_api.Status.SUCCESS,
+            "frame_length": t.uint16_t(8),
+            "device_state": deconz_api.DeviceState(
+                network_state=deconz_api.NetworkState2.CONNECTED,
+                device_state=device_state,
+            ),
+            "reserved1": t.uint8_t(0),
+            "reserved2": t.uint8_t(0),
+        },
+        replace=True,
+    )
+
+    src_addr = t.DeconzAddress()
+    src_addr.address_mode = t.AddressMode.NWK
+    src_addr.address = t.NWK(0xE695)
+
+    dst_addr = t.DeconzAddress()
+    dst_addr.address_mode = t.AddressMode.NWK
+    dst_addr.address = t.NWK(0x0000)
+
+    mock_command_rsp(
+        command_id=deconz_api.CommandId.aps_data_indication,
+        params={},
+        rsp={
+            "status": deconz_api.Status.SUCCESS,
+            "frame_length": t.uint16_t(33),
+            "payload_length": t.uint16_t(26),
+            "device_state": deconz_api.DeviceState(
+                network_state=deconz_api.NetworkState2.CONNECTED,
+                device_state=flags.APSDE_DATA_REQUEST_FREE_SLOTS_AVAILABLE,
+            ),
+            "dst_addr": dst_addr,
+            "dst_ep": t.uint8_t(1),
+            "src_addr": src_addr,
+            "src_ep": t.uint8_t(1),
+            "profile_id": t.uint16_t(260),
+            "cluster_id": t.uint16_t(0x0006),
+            "asdu": t.LongOctetString(b"\x01\x01\x01"),
+            "reserved1": t.uint8_t(0),
+            "reserved2": t.uint8_t(0),
+            "lqi": t.uint8_t(255),
+            "reserved3": t.uint8_t(0),
+            "reserved4": t.uint8_t(0),
+            "reserved5": t.uint8_t(0),
+            "reserved6": t.uint8_t(0),
+            "rssi": t.int8s(-49),
+        },
+    )
+
+    respond = api._uart.send.side_effect
+
+    def send(data):
+        command, _ = deconz_api.Command.deserialize(data)
+
+        if command.command_id == deconz_api.CommandId.aps_data_indication:
+            polls.append(command)
+
+            # The first poll gets no response
+            if len(polls) == 1:
+                return
+
+        respond(data)
+
+    api._uart.send.side_effect = send
+
+    async with asyncio.timeout(5):
+        # The firmware reports the frame once, while it has no free slots
+        with patch.object(deconz_api, "COMMAND_TIMEOUT", 0.1):
+            send_network_state(api, device_state=flags.APSDE_DATA_INDICATION)
+
+            while not polls:
+                await asyncio.sleep(0.01)
+
+        assert not api._free_slots_available_event.is_set()
+
+        # The poller is restarted after a second
+        await api._free_slots_available_event.wait()
+
+        while still_queued and not api._app.packet_received.called:
+            await asyncio.sleep(0.01)
+
+    await asyncio.sleep(0.05)
+
+    # The frame is only polled again if the firmware still has it
+    assert len(polls) == (2 if still_queued else 1)
+    assert api._app.packet_received.call_count == (1 if still_queued else 0)
+
+    await api.disconnect()
+
+
 async def test_get_device_state(api, mock_command_rsp):
     await api.connect()
 
