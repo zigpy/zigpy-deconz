@@ -20,13 +20,21 @@ from zigpy.config import (  # noqa: F401 pylint: disable=unused-import
 )
 
 CONF_DECONZ_CONFIG = "deconz_config"
+CONF_WATCHDOG_TIMEOUT = "watchdog_timeout"
 
 CONF_MAX_CONCURRENT_REQUESTS_DEFAULT = 8
+CONF_WATCHDOG_TIMEOUT_DEFAULT = 60
 
 CONFIG_SCHEMA = CONFIG_SCHEMA.extend(
     {
         vol.Optional(
             CONF_MAX_CONCURRENT_REQUESTS, default=CONF_MAX_CONCURRENT_REQUESTS_DEFAULT
         ): CONFIG_SCHEMA.schema[CONF_MAX_CONCURRENT_REQUESTS],
+        # Time in seconds before the adapter resets if the watchdog is not fed.
+        # The watchdog is fed at half this interval, so it must be at least 2.
+        # The upper bound is the largest value the firmware's 32-bit TTL accepts.
+        vol.Optional(
+            CONF_WATCHDOG_TIMEOUT, default=CONF_WATCHDOG_TIMEOUT_DEFAULT
+        ): vol.All(int, vol.Range(min=2, max=2**32 - 1)),
     }
 )
