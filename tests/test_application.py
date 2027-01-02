@@ -7,6 +7,7 @@ from unittest import mock
 from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
+import voluptuous as vol
 import zigpy.application
 import zigpy.config
 import zigpy.device
@@ -16,6 +17,7 @@ import zigpy.zdo.types as zdo_t
 
 from zigpy_deconz import types as t
 import zigpy_deconz.api as deconz_api
+import zigpy_deconz.config as deconz_config
 import zigpy_deconz.exception
 import zigpy_deconz.zigbee.application as application
 
@@ -758,3 +760,39 @@ async def test_channel_migration(app):
         mock.call(deconz_api.NetworkState.OFFLINE),
         mock.call(deconz_api.NetworkState.CONNECTED),
     ]
+
+
+@pytest.mark.parametrize(
+    "watchdog_timeout, expected_period, expected_timeout",
+    [
+        (None, 30, 60),
+        (300, 150, 300),
+    ],
+)
+def test_watchdog_timeout_config(
+    device_path, watchdog_timeout, expected_period, expected_timeout
+):
+    config = {
+        **ZIGPY_NWK_CONFIG,
+        zigpy.config.CONF_DEVICE: {zigpy.config.CONF_DEVICE_PATH: device_path},
+    }
+
+    if watchdog_timeout is not None:
+        config[deconz_config.CONF_WATCHDOG_TIMEOUT] = watchdog_timeout
+
+    app = application.ControllerApplication(config)
+
+    assert app._config[deconz_config.CONF_WATCHDOG_TIMEOUT] == expected_timeout
+    assert app._watchdog_period == expected_period
+
+
+@pytest.mark.parametrize("watchdog_timeout", [0, 1, -60])
+def test_watchdog_timeout_config_validation(device_path, watchdog_timeout):
+    config = {
+        **ZIGPY_NWK_CONFIG,
+        zigpy.config.CONF_DEVICE: {zigpy.config.CONF_DEVICE_PATH: device_path},
+        deconz_config.CONF_WATCHDOG_TIMEOUT: watchdog_timeout,
+    }
+
+    with pytest.raises(vol.Invalid):
+        application.ControllerApplication(config)
