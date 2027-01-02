@@ -34,7 +34,7 @@ from zigpy_deconz.api import (
     Status,
     TXStatus,
 )
-from zigpy_deconz.config import CONFIG_SCHEMA
+from zigpy_deconz.config import CONF_WATCHDOG_TIMEOUT, CONFIG_SCHEMA
 import zigpy_deconz.exception
 from zigpy_deconz.utils import is_usb_serial_port
 
@@ -70,6 +70,10 @@ class ControllerApplication(zigpy.application.ControllerApplication):
         """Initialize instance."""
 
         super().__init__(config=config)
+
+        # Feed the watchdog at half the configured timeout so that a single
+        # missed feed does not cause the adapter to reset
+        self._watchdog_period = self._config[CONF_WATCHDOG_TIMEOUT] / 2
         self._api = None
 
         self._pending_requests = {}
